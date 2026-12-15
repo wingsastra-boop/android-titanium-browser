@@ -1,0 +1,64 @@
+name: Wings ARM64 test
+on:
+  workflow_dispatch:
+    inputs:
+      compile:
+        description: Compile Chromium (requires sufficient runner disk and RAM)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - name: Check scripts and runner capacity
+        run: |
+          bash -n build-wings.sh
+          bash -n common.sh
+          bash -n patch.sh
+          df -h
+          free -h
+          nproc
+          git submodule status
+          if [ "${{ inputs.compile }}" = true ]; then
+            available=$(df -Pk . | awk 'NR==2 {print $4}')
+            if [ "$available" -lt 104857600 ]; then
+              echo "::error::Chromium requires at least 100 GiB free. Use a suitably provisioned runner."
+              exit 1
+            fi
+          fi
+      - name: Compile and sign ARM64 test APK
+        if: inputs.compile
+        shell: bash
+        env:
+          LOCAL_TEST_JKS: ${{ secrets.LOCAL_TEST_JKS }}
+          STORE_TEST_JKS: ${{ secrets.STORE_TEST_JKS }}
+        run: |
+          set -eo pipefail
+          if [ -z "$LOCAL_TEST_JKS" ] && [ -z "$STORE_TEST_JKS" ]; then
+            tmp=$(mktemp -d)
+            trap 'rm -rf "$tmp"' EXIT
+            keytool -genkeypair -keystore "$tmp/test.jks" -storetype JKS -storepass android -keypass android -alias wings-test -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=Wings Local Test'
+            printf 'keyAlias=wings-test\nkeyPassword=android\nstorePassword=android\n' > "$tmp/local.properties"
+            export LOCAL_TEST_JKS=$(base64 -w0 "$tmp/local.properties")
+            export STORE_TEST_JKS=$(base64 -w0 "$tmp/test.jks")
+          elif [ -z "$LOCAL_TEST_JKS" ] || [ -z "$STORE_TEST_JKS" ]; then
+            echo "::error::Both signing secrets must be supplied together."
+            exit 1
+          fi
+          git config --global user.name 'Wings Build'
+          git config --global user.email 'build@users.noreply.github.com'
+          chmod +x *.sh res/icon.sh
+          bash build-wings.sh
+      - uses: actions/upload-artifact@v4
+        if: inputs.compile
+        with:
+          name: wings-arm64-test
+          path: chromium/src/out/release/*arm64-v8a.apk
+          if-no-files-found: error
+          retention-days: 7
