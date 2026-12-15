@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "Wings Personal Tools",
+  "version": "0.1.0",
+  "description": "Local home, shield and tab controls for Wings Browser development.",
+  "permissions": [
+    "storage",
+    "tabs",
+    "declarativeNetRequest"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "chrome_url_overrides": {
+    "newtab": "home.html"
+  },
+  "action": {
+    "default_popup": "home.html",
+    "default_title": "Wings Personal Tools"
+  },
+  "options_page": "home.html",
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "standard",
+        "enabled": true,
+        "path": "rules-standard.json"
+      },
+      {
+        "id": "aggressive",
+        "enabled": true,
+        "path": "rules-aggressive.json"
+      }
+    ]
+  }
+}
