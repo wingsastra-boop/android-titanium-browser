@@ -1,7 +1,15 @@
 name: Wings ARM64 test
 on:
+  push:
+    branches: [wings/v0.1]
+    paths: ['.github/workflows/wings-test.yml']
   workflow_dispatch:
     inputs:
+      runner:
+        description: Linux x64 runner for the build
+        type: choice
+        options: [ubuntu-latest, self-hosted]
+        default: ubuntu-latest
       compile:
         description: Compile Chromium (requires sufficient runner disk and RAM)
         type: boolean
@@ -10,14 +18,14 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 350
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJSON('["self-hosted","linux","x64"]') || 'ubuntu-latest' }}
+    timeout-minutes: ${{ inputs.runner == 'self-hosted' && 1440 || 360 }}
     steps:
       - uses: actions/checkout@v5
         with:
           submodules: true
       - name: Reclaim unused runner storage
-        if: inputs.compile
+        if: (github.event_name == 'push' || inputs.compile) && runner.environment == 'github-hosted'
         shell: bash
         run: |
           set -eo pipefail
@@ -38,7 +46,7 @@ jobs:
           free -h
           nproc
           git submodule status
-          if [ "${{ inputs.compile }}" = true ]; then
+          if [ "${{ github.event_name == 'push' || inputs.compile }}" = true ]; then
             available=$(df -Pk . | awk 'NR==2 {print $4}')
             if [ "$available" -lt 104857600 ]; then
               echo "::error::Chromium requires at least 100 GiB free. Use a suitably provisioned runner."
@@ -46,9 +54,10 @@ jobs:
             fi
           fi
       - name: Compile and sign ARM64 test APK
-        if: inputs.compile
+        if: github.event_name == 'push' || inputs.compile
         shell: bash
         env:
+          WINGS_FAST_TEST: 'true'
           LOCAL_TEST_JKS: ${{ secrets.LOCAL_TEST_JKS }}
           STORE_TEST_JKS: ${{ secrets.STORE_TEST_JKS }}
         run: |
@@ -64,12 +73,12 @@ jobs:
             echo "::error::Both signing secrets must be supplied together."
             exit 1
           fi
-          git config --global user.name 'Wings Build'
-          git config --global user.email 'build@users.noreply.github.com'
+          export GIT_AUTHOR_NAME='Wings Build' GIT_COMMITTER_NAME='Wings Build'
+          export GIT_AUTHOR_EMAIL='build@users.noreply.github.com' GIT_COMMITTER_EMAIL='build@users.noreply.github.com'
           chmod +x *.sh res/icon.sh
           bash build-wings.sh
       - uses: actions/upload-artifact@v4
-        if: inputs.compile
+        if: github.event_name == 'push' || inputs.compile
         with:
           name: wings-arm64-test
           path: chromium/src/out/release/*arm64-v8a.apk
