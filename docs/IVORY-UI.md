@@ -1,4 +1,4 @@
-# Wings Browser — Ivory UI
+# Wings Browser — Brave-inspired Ivory UI
 Status: design specification and icon assets; native implementation pending.
 Base: wings/v0.1. Preserve Chromium sandbox, origin indicators, permissions and incognito isolation.
 
@@ -6,6 +6,15 @@ Base: wings/v0.1. Preserve Chromium sandbox, origin indicators, permissions and 
 Light canvas #FFFFFF, chrome #F5F5F5, border #E5E5E5, secondary text #737373, primary #171717.
 Dark canvas #171717, chrome #202020, border #383838, primary #F5F5F5, secondary #B5B5B5.
 Use Android system sans-serif, 4dp spacing grid, 8dp corners, 44–48dp touch targets (48dp preferred), 32–36dp visual controls with larger hit areas where possible. No backdrop blur, continuous animation or web-rendered native chrome. Respect system animation and accessibility settings.
+
+## Product direction
+Brave desktop-inspired native navigation, not a Brave engine fork. Monochrome Ivory, horizontal or vertical tabs, optional sidebar, no rewards, wallet, sponsored content or bundled paid services. Preserve Titanium extension support.
+
+## Zoom and density
+- Page zoom: target 50–200%, default 100%; native Chromium page zoom, per-origin persistence and global default. Menu minus/plus/reset, Ctrl+Plus, Ctrl+Minus, Ctrl+0, and optional Ctrl+mouse wheel. Keep pinch gestures distinct and do not fake page zoom by changing user agent.
+- Interface zoom: target 75–125%, default 100%; scale native toolbar, tab strip, side panel, menus and icons independently of page content. Preserve accessibility font scale, safe areas, and minimum accessible hit targets; constrain scaling if controls would clip. No global Android display density changes.
+- Text zoom: target 75–200%, default 100%; use native accessibility/text scaling where supported. Document limitations for fixed-layout pages and interactions with page zoom.
+- Expose all three under Settings > Appearance > Zoom & density; page zoom also in overflow menu. Reset independently. Persist normal profile preferences, avoid leaking private site preferences from incognito. Validate extension popups and genuine security UI at every scale.
 
 ## Navigation
 Default horizontal tabs on tablet. Optional persistent vertical sidebar; collapsible to icons, resizable, keyboard accessible. Both views share the same native tab model, including groups, pinned tabs, incognito separation and session restoration. Never duplicate web contents merely to change tab layout.
@@ -26,6 +35,7 @@ Keyboard: Ctrl+T/W/L/F/D/J/H, Ctrl+Tab, Ctrl+Shift+T, F5; implement only missing
 7. Build ARM64 and test on tablet before release.
 
 ## Acceptance tests
+- Page zoom changes page layout without scaling toolbar; interface zoom changes browser chrome without altering page zoom. Text zoom independently affects supported text. Test per-site persistence, reset, keyboard shortcuts, rotation, incognito isolation, extension popup sizes and accessibility at range limits.
 - Horizontal/vertical mode switches preserve all open tabs, active tab and navigation state.
 - Rotation and split-screen do not lose tabs or clip address/security controls.
 - Light/dark/system colors maintain readable contrast and focus indicators.
