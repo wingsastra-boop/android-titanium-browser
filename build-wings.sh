@@ -1,6 +1,7 @@
 #!/bin/bash
 source common.sh
 set -eo pipefail
+trap 'rm -rf -- "$SCRIPT_DIR/keys"' EXIT
 set_keys
 export VERSION=$(git -C vanadium describe --tags | grep -m1 -o '^[0-9]\+\(\.[0-9]\+\)\{3\}')
 export CHROMIUM_SOURCE=https://chromium.googlesource.com/chromium/src.git # https://github.com/chromium/chromium.git
@@ -15,7 +16,7 @@ mkdir -p chromium/src/out/Default; cd chromium/src
 git init
 git remote add origin $CHROMIUM_SOURCE
 git fetch --depth 1 $CHROMIUM_SOURCE +refs/tags/$VERSION:chromium_$VERSION
-git checkout $VERSION
+git checkout --detach FETCH_HEAD
 cp $SCRIPT_DIR/.gclient ../.gclient
 
 # https://grapheneos.org/build#browser-and-webview
@@ -35,11 +36,14 @@ gclient runhooks
 ./build/install-build-deps.sh --no-prompt
 
 source $SCRIPT_DIR/patch.sh
-cp $SCRIPT_DIR/args.gn out/Default/args.gn
-gn gen out/Default # gn args out/Default; echo 'treat_warnings_as_errors = false' >> out/Default/args.gn
+# Use a single ARM64 build directory and skip release-only optimization work for tests.
+sed 's/^target_cpu = "arm"$/target_cpu = "arm64"/' "$SCRIPT_DIR/args.gn" > out/Default/args.gn
+if [[ ${WINGS_FAST_TEST:-false} == true ]]; then
+    sed -i -e 's/^is_official_build = true$/is_official_build = false/' \
+           -e 's/^generate_linker_map = true$/generate_linker_map = false/' out/Default/args.gn
+    printf '\nchrome_pgo_phase = 0\nuse_thin_lto = false\n' >> out/Default/args.gn
+fi
 mkdir -p out/tmp out/release
-
-sed -i 's/target_cpu = "arm"/target_cpu = "arm64"/' out/Default/args.gn
 gn gen out/Default
 autoninja -C out/Default chrome_public_apk
 mv $(find out/Default/apks -name 'Chrome*.apk') out/tmp/$VERSION-arm64-v8a.apk
@@ -50,4 +54,3 @@ export ANDROID_HOME=$PWD/third_party/android_sdk/public
 
 sign_apk out/tmp/$VERSION-arm64-v8a.apk out/release/$VERSION-arm64-v8a.apk
 
-rm -rf $SCRIPT_DIR/keys
