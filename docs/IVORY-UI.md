@@ -43,3 +43,15 @@ Keyboard: Ctrl+T/W/L/F/D/J/H, Ctrl+Tab, Ctrl+Shift+T, F5; implement only missing
 - Keyboard/mouse and touch operate without duplicate actions.
 - Compare startup, RAM and scroll jank against baseline on same tablet with same websites.
 - No claims of working native UI before compiled APK and device validation.
+
+## Personal daily driver milestone
+Private personal testing first; no public release or promotional launch without owner approval. Existing fork is public; do not publish APK releases. Use short-lived CI artifacts for development only; public repository artifacts are not confidential. Keep credentials out of source and logs. Before any later public distribution, review upstream GPL obligations, third-party notices, security updates and signing.
+
+## Wings Shield
+Target built-in, locally evaluated ad and tracker filtering with EasyList/EasyPrivacy-compatible lists, validated updates, per-site exceptions, standard/aggressive/off modes, popup and cookie-banner filtering where compatible. Prefer native integration or a vetted bundled open-source extension, with licensing review. Minimize anti-adblock false positives using maintained compatibility filters; do not promise invisibility or bypass subscription/access controls. Test login, checkout, banking, video and extension interactions. No browsing telemetry required.
+
+## Media and streaming
+Preserve Android MediaDrm/Widevine and Chromium EME support where legitimately available, hardware decode, licensed codecs, MSE, fullscreen and audio/video synchronization. Verify on physical tablet with authorized accounts: YouTube, Netflix, Disney+, Prime Video, Spotify, Max, Vidio and Viu. Record browser support, actual resolution, DRM errors and playback stability. No DRM circumvention, unauthorized CDM redistribution, device identity spoofing or guaranteed service support. Provide a per-site shield exception and official app fallback if browser playback is unsupported. 
+
+## Owner's personal preset
+Page zoom 85%, interface zoom 80%, text zoom 80%, horizontal tabs, Ivory light. Treat these as user-selected starting preferences; preserve accessibility constraints and independent resets.
