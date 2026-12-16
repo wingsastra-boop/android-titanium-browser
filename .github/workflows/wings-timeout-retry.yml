@@ -21,3 +21,22 @@ jobs:
           if jq -e 'any(.jobs[]; .conclusion == "timed_out" or (.conclusion == "cancelled" and ((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601) >= 21540)))' <<< "$jobs" >/dev/null; then
             gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs"
           fi
+  resume-checkpoint:
+    if: github.event.workflow_run.workflow_id == 455382094 && github.event.workflow_run.head_branch == 'wings/v0.1' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Continue an interrupted compilation with its verified checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          base="repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+          artifacts=$(gh api --paginate "$base/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false and .size_in_bytes > 0) | .name')
+          if grep -Fxq "compiler-checkpoint-$ATTEMPT" <<< "$artifacts"; then
+            current=$(gh api "$base" --jq '[.status, (.run_attempt|tostring)] | join(" ")')
+            if [[ "$current" == "completed $ATTEMPT" ]]; then
+              gh api --method POST "$base/rerun-failed-jobs"
+            fi
+          fi
