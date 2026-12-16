@@ -16,10 +16,15 @@ on:
         default: false
 permissions:
   contents: read
+  actions: read
 jobs:
   test:
     runs-on: ${{ inputs.runner == 'self-hosted' && fromJSON('["self-hosted","linux","x64"]') || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.runner == 'self-hosted' && 1440 || 360 }}
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/wings-compiler-cache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: '0'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -65,7 +70,38 @@ jobs:
               exit 1
             fi
           fi
+      - name: Prepare compiler checkpoint
+        id: previous
+        if: github.event_name == 'push' || inputs.compile
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "WINGS_COMPILE_DEADLINE=$(($(date +%s) + 265 * 60))" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y ccache
+          previous=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | .name' | sed -nE 's/^compiler-checkpoint-([0-9]+)$/\1/p' | sort -n | tail -1)
+          if [[ -n "$previous" && $previous -lt $GITHUB_RUN_ATTEMPT ]]; then
+            echo "name=compiler-checkpoint-$previous" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Restore compiler outputs
+        if: steps.previous.outputs.name != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.previous.outputs.name }}
+          path: ${{ env.CCACHE_DIR }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+      - name: Verify restored compiler outputs
+        if: steps.previous.outputs.name != ''
+        run: |
+          set -eo pipefail
+          cd "$CCACHE_DIR"
+          sha256sum --quiet -c checkpoint.sha256
+          echo "PREVIOUS_OBJECTS=$(wc -l < checkpoint.sha256)" >> "$GITHUB_ENV"
+          rm checkpoint.sha256
       - name: Compile and sign ARM64 test APK
+        id: build
         if: github.event_name == 'push' || inputs.compile
         shell: bash
         env:
@@ -89,6 +125,27 @@ jobs:
           export GIT_AUTHOR_EMAIL='build@users.noreply.github.com' GIT_COMMITTER_EMAIL='build@users.noreply.github.com'
           chmod +x *.sh res/icon.sh
           bash build-wings.sh
+      - name: Verify and inventory reusable objects
+        id: inventory
+        if: failure() && steps.build.outputs.checkpoint == 'true'
+        run: |
+          set -eo pipefail
+          cd "$CCACHE_DIR"
+          find . -type f -name '*R' -print -quit | grep -q .
+          find . -type f \( -name '*R' -o -name '*M' -o -name '*W' \) -print0 | sort -z | xargs -0 -r sha256sum > checkpoint.sha256
+          test -s checkpoint.sha256
+          count=$(wc -l < checkpoint.sha256)
+          echo "Checkpoint contains $count reusable files"
+          (( count > ${PREVIOUS_OBJECTS:-0} ))
+      - name: Save compiler checkpoint for the next attempt
+        if: failure() && steps.build.outputs.checkpoint == 'true' && steps.inventory.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: compiler-checkpoint-${{ github.run_attempt }}
+          path: ${{ env.CCACHE_DIR }}
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' || inputs.compile
         with:
