@@ -29,7 +29,7 @@ rm -rf $SCRIPT_DIR/vanadium/patches/*{pdf,PDF,for-content-public,toolbar-button,
 replace "$SCRIPT_DIR/vanadium/patches" "VANADIUM" "TITANIUM"
 replace "$SCRIPT_DIR/vanadium/patches" "Vanadium" "Titanium"
 replace "$SCRIPT_DIR/vanadium/patches" "vanadium" "titanium"
-git am --whitespace=nowarn --keep-non-patch $SCRIPT_DIR/vanadium/patches/*.patch
+git am --committer-date-is-author-date --whitespace=nowarn --keep-non-patch $SCRIPT_DIR/vanadium/patches/*.patch
 
 gclient sync -D --no-history --nohooks
 gclient runhooks
@@ -43,9 +43,27 @@ if [[ ${WINGS_FAST_TEST:-false} == true ]]; then
            -e 's/^generate_linker_map = true$/generate_linker_map = false/' out/Default/args.gn
     printf '\nchrome_pgo_phase = 0\nuse_thin_lto = false\n' >> out/Default/args.gn
 fi
+if [[ -n ${WINGS_COMPILE_DEADLINE:-} ]]; then
+    printf '\ncc_wrapper = "ccache"\n' >> out/Default/args.gn
+fi
 mkdir -p out/tmp out/release
 gn gen out/Default
-autoninja -C out/Default chrome_public_apk
+if [[ -n ${WINGS_COMPILE_DEADLINE:-} ]]; then
+    remaining=$((WINGS_COMPILE_DEADLINE - $(date +%s)))
+    if (( remaining <= 0 )); then
+        echo "::error::Preparation exhausted the compilation budget"
+        exit 1
+    fi
+    status=0
+    timeout --signal=INT --kill-after=60s "${remaining}s" autoninja -C out/Default chrome_public_apk || status=$?
+    ccache --show-stats
+    if [[ $status == 124 ]]; then
+        echo "checkpoint=true" >> "$GITHUB_OUTPUT"
+    fi
+    if (( status != 0 )); then exit "$status"; fi
+else
+    autoninja -C out/Default chrome_public_apk
+fi
 mv $(find out/Default/apks -name 'Chrome*.apk') out/tmp/$VERSION-arm64-v8a.apk
 
 
