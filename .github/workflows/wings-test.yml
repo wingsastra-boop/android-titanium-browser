@@ -24,6 +24,18 @@ jobs:
       - uses: actions/checkout@v5
         with:
           submodules: true
+      - name: Resolve Chromium version from the pinned Vanadium commit
+        working-directory: vanadium
+        run: |
+          set -euo pipefail
+          if [[ $(git rev-parse --is-shallow-repository) == true ]]; then
+            git fetch --unshallow --tags origin
+          else
+            git fetch --tags origin
+          fi
+          tag=$(git describe --tags)
+          [[ $tag =~ ^[0-9]+(\.[0-9]+){3} ]] || { echo "::error::Unexpected Vanadium tag $tag"; exit 1; }
+          echo "Chromium version ${BASH_REMATCH[0]} from Vanadium $tag"
       - name: Reclaim unused runner storage
         if: (github.event_name == 'push' || inputs.compile) && runner.environment == 'github-hosted'
         shell: bash
